@@ -1,181 +1,129 @@
-# Lab: Build a Database MCP Server with FastMCP and SQLite
+# SQLite Database MCP Server (FastMCP)
 
-## Goal
+This project is a Model Context Protocol (MCP) server built with Python and [FastMCP](https://gofastmcp.com/) that exposes a SQLite database through specific tools (`search`, `insert`, `aggregate`) and dynamic schema resources.
 
-Build a Model Context Protocol (MCP) server using FastMCP that exposes a small database through:
+---
 
-- `search`
-- `insert`
-- `aggregate`
-
-You must also expose the database schema as an MCP resource, test the server with Inspector or equivalent tooling, and show the server working from at least one MCP client.
-
-## Learning Outcomes
-
-By the end of this lab, students should be able to:
-
-- explain what MCP tools and resources are
-- build a FastMCP server in Python
-- connect FastMCP to a SQLite database
-- safely validate database requests before executing SQL
-- expose dynamic schema context through `@mcp.resource(...)`
-- test tool schemas, normal calls, and error responses
-- connect the server to an MCP client such as Claude Code, Codex, or Gemini CLI
-
-## Required Features
-
-### Part 1: MCP Server
-
-Implement a FastMCP server that exposes exactly these tool categories:
-
-1. `search`
-2. `insert`
-3. `aggregate`
-
-Your server may use SQLite for the main implementation. If you want to support PostgreSQL too, design the code so the database layer can be swapped later.
-
-### Part 2: Resource
-
-Expose database schema information as MCP resources:
-
-- one resource for the full database schema
-- one dynamic resource template for a single table schema
-
-Suggested URIs:
-
-- `schema://database`
-- `schema://table/{table_name}`
-
-### Part 3: Validation and Error Handling
-
-Your tools must reject unsafe or invalid requests:
-
-- unknown table names
-- unknown column names
-- unsupported filter operators
-- invalid aggregate requests
-- empty inserts
-
-Do not build SQL by blindly concatenating raw user input.
-
-### Part 4: Testing and Verification
-
-Verify all of the following:
-
-1. the server starts correctly
-2. the three tools are discoverable
-3. the schema resource is discoverable
-4. valid tool calls return useful results
-5. invalid tool calls return clear errors
-6. at least one MCP client can connect and use the server
-
-### Part 5: Demo Deliverables
-
-Prepare:
-
-- GitHub repository
-- setup instructions
-- tool descriptions
-- testing steps
-- at least one client configuration example
-- short demo video, around 2 minutes
-
-Inspector screenshots are recommended if you use MCP Inspector.
-
-## Suggested Project Structure
+## Project Structure
 
 ```text
 implementation/
-  db.py
-  init_db.py
-  mcp_server.py
-  verify_server.py
+  sqlite_lab.db       # SQLite Database containing seeded tables
+  db.py               # Database Adapter with strict input validation
+  init_db.py          # Database Schema initialization and seeding
+  mcp_server.py       # FastMCP Server registering Tools & Resources
+  verify_server.py    # Command Line sanity/verification test script
+  start_inspector.bat # Batch helper script to run MCP Inspector on Windows
   tests/
-    test_server.py
+    test_server.py    # Unit tests for tools, resources, and validations
 ```
 
-## Recommended Data Model
+---
 
-Use a small relational dataset so `search`, `insert`, and `aggregate` are easy to demo. Example:
+## Data Model
 
-- `students`
-- `courses`
-- `enrollments`
+The server initializes with a relational student database:
+- **`students`**: Contains `id` (PK), `name`, `email`, `cohort`, `score`.
+- **`courses`**: Contains `id` (PK), `title`, `instructor`.
+- **`enrollments`**: Contains `id` (PK), `student_id` (FK), `course_id` (FK), `grade`.
 
-## Example Tasks to Demonstrate
+---
 
-- search all students in cohort `A1`
-- insert a new student
-- count rows in a table
-- compute average score by cohort
-- read the full schema resource
-- read `schema://table/students`
-- show an invalid request, such as searching a missing table
+## Exposed MCP Interface
 
-## FastMCP and Inspector References
+### Tools
 
-- FastMCP quickstart: https://gofastmcp.com/v2/getting-started/quickstart
-- FastMCP resources: https://gofastmcp.com/v2/servers/resources
-- MCP Inspector: https://modelcontextprotocol.io/docs/tools/inspector
+1. **`search(table, filters, columns, limit, offset, order_by, descending)`**
+   - Query records with parameterization.
+   - Input filters can be a list of filter dicts (e.g. `[{"column": "cohort", "operator": "=", "value": "A1"}]`) or simple key-value dictionary.
+   - Supports: `=`, `!=`, `>`, `<`, `>=`, `<=`, `LIKE`, `IN`.
 
-## Client Setup Notes
+2. **`insert(table, values)`**
+   - Insert new records into any table.
+   - Rejects empty values and returns the complete inserted row (with ID).
 
-### Claude Code
+3. **`aggregate(table, metric, column, filters, group_by)`**
+   - Compute aggregate metrics: `count`, `avg`, `sum`, `min`, `max`.
+   - Supports group by columns and optional filters.
 
-Anthropic documents local JSON config and `claude mcp add` flows here:
+### Resources
 
-- https://code.claude.com/docs/en/mcp
+- **`schema://database`**: Exposes the entire database schema (all tables, columns, constraints) in JSON format.
+- **`schema://table/{table_name}`**: Exposes the schema description of a single table.
 
-Claude Code supports MCP resources via `@server:resource-uri` references and supports environment variable expansion in `.mcp.json`.
+---
 
-### Codex
+## Security & Validation
 
-OpenAI documents Codex MCP setup here:
+All dynamic inputs (table name, column names, sorting keys, filter keys, aggregate functions) are checked against a live schema whitelist before query execution. Parameterized queries (`?`) are strictly used for filter values and paging to prevent **SQL Injection**.
 
-- https://developers.openai.com/learn/docs-mcp
+---
 
-Codex supports MCP server configuration through the CLI and `~/.codex/config.toml`.
+## Setup & Execution Instructions
 
-### Gemini CLI
+### Prerequisites
+- Python 3.10+
+- Node.js (for MCP Inspector)
 
-Gemini CLI has a built-in MCP manager. In the verified local workflow, the simplest path is:
+### 1. Installation
+Create virtual environment and install packages:
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install fastmcp pytest
+```
 
-```bash
-gemini mcp add sqlite-lab /ABSOLUTE/PATH/TO/python /ABSOLUTE/PATH/TO/implementation/mcp_server.py --description "SQLite lab FastMCP server" --timeout 10000
+### 2. Initialize Database
+Create and seed the SQLite database:
+```powershell
+.venv\Scripts\python implementation/init_db.py
+```
+
+### 3. Run Automated Tests
+Run unit tests verifying tools, validations, and resource schema structures:
+```powershell
+.venv\Scripts\pytest implementation/tests/
+```
+
+### 4. Run Manual Verification Script
+Run the built-in sanity checks:
+```powershell
+.venv\Scripts\python implementation/verify_server.py
+```
+
+---
+
+## How to Test with MCP Clients
+
+### Option A: MCP Inspector (Recommended for GUI Debugging)
+Run the inspector batch script:
+```powershell
+implementation\start_inspector.bat
+```
+This runs the local `@modelcontextprotocol/inspector` command using your `.venv` python instance. Open the URL provided in the console to interactively test tools and resources.
+
+### Option B: Gemini CLI
+Add the server to Gemini CLI:
+```powershell
+gemini mcp add sqlite-lab c:\Users\Admin\OneDrive\Desktop\Lab\Day26-Track3-MCP-tool-integration\.venv\Scripts\python.exe c:\Users\Admin\OneDrive\Desktop\Lab\Day26-Track3-MCP-tool-integration\implementation\mcp_server.py --description "SQLite lab FastMCP server" --timeout 10000
+```
+Verify the connection and run a test query:
+```powershell
 gemini mcp list
+gemini --allowed-mcp-server-names sqlite-lab --yolo -p "Use the sqlite-lab MCP server and show me the top 2 students by score."
 ```
 
-Gemini CLI also documents configuration details here:
-
-- https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md
-
-Expected outcome:
-
-- the server appears as `Connected`
-- Gemini can discover `search`, `insert`, and `aggregate`
-- a headless smoke test works with `gemini --allowed-mcp-server-names sqlite-lab --yolo -p "..."`
-
-### Antigravity
-
-Antigravity commonly uses an `mcp_config.json` file with a shape similar to Gemini CLI. Verify the current product behavior in your installed version before grading against exact UI steps.
-
-## Deliverable Checklist
-
-- working FastMCP server
-- SQLite database and seed data
-- `search`, `insert`, `aggregate` tools
-- schema resource and schema resource template
-- verification steps
-- automated tests or repeatable verification script
-- client configuration example
-- README with setup and demo steps
-- Inspector startup command or helper script
-- at least one verified Gemini CLI or Claude/Codex client test
-
-## Bonus
-
-Optional bonus:
-
-- add authentication for SSE or HTTP transport
-- support both SQLite and PostgreSQL with the same MCP surface
-- add richer output annotations or pagination
+### Option C: Claude Code
+Create a `.mcp.json` file in the appropriate directory or run `claude mcp add`:
+```json
+{
+  "mcpServers": {
+    "sqlite-lab": {
+      "type": "stdio",
+      "command": "c:\\Users\\Admin\\OneDrive\Desktop\\Lab\\Day26-Track3-MCP-tool-integration\\.venv\\Scripts\\python.exe",
+      "args": [
+        "c:\\Users\\Admin\\OneDrive\\Desktop\\Lab\\Day26-Track3-MCP-tool-integration\\implementation\\mcp_server.py"
+      ]
+    }
+  }
+}
+```
